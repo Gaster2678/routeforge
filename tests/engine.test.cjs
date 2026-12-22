@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const t=require('node:test');
+const F=require('../web/engine.js');
+const run=s=>{const x=F.scenario(s);return F.trace(x.lab,x.start,x.dest,x.ttl)};
+t.test('CIDR and unsigned IPv4',()=>{assert.equal(F.ip('255.255.255.255'),4294967295);assert.equal(F.format(F.ip('192.168.10.5')),'192.168.10.5');assert.throws(()=>F.ip('999.0.0.1'));assert.throws(()=>F.prefix('10.0.0.5/24'));assert.ok(F.match(F.ip('255.255.255.255'),F.prefix('0.0.0.0/0')));assert.ok(F.match(F.ip('10.0.0.1'),F.prefix('10.0.0.1/32')))});
+t.test('longest prefix, metric and two hops',()=>{let r=run('normal');assert.equal(r.result,'DELIVERED');assert.deepEqual(r.hops.map(x=>x.node),['EDGE','CORE']);assert.equal(r.hops[0].winner.metric,10);assert.equal(r.hops[1].ttlAfter,6)});
+t.test('failover ignores down link',()=>{let r=run('failover');assert.equal(r.hops[0].next,'BACKUP');assert.equal(r.result,'DELIVERED')});
+t.test('blackhole wins despite worse metric',()=>{let r=run('blackhole');assert.equal(r.result,'BLACKHOLE');assert.equal(r.hops[0].winner.bits,25)});
+t.test('loop consumes TTL',()=>{let r=run('loop');assert.equal(r.result,'TTL_EXPIRED');assert.equal(r.hops.length,6);assert.ok(r.hops[2].loop)});
+t.test('missing/default/TTL',()=>{assert.equal(run('noroute').result,'NO_ROUTE');assert.equal(run('wan').result,'EXITED');assert.equal(run('ttl').hops[0].ttlAfter,0)});
+t.test('bad imports',()=>{let l=F.defaultLab();l.nodes[0].routes[0].via='GHOST';assert.throws(()=>F.validate(l));l=F.defaultLab();l.links.push(l.links[0]);assert.throws(()=>F.validate(l));assert.throws(()=>F.trace(F.defaultLab(),'EDGE','10.44.20.1',256))});
